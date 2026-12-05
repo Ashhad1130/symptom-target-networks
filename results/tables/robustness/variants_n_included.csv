@@ -1,0 +1,61 @@
+dataset,n_included,family,variant
+0032,146,horizon,K=2
+0033,34,horizon,K=2
+0034,16,horizon,K=2
+0071,118,horizon,K=2
+0032,146,horizon,K=3
+0033,34,horizon,K=3
+0034,16,horizon,K=3
+0071,118,horizon,K=3
+0032,146,horizon,K=5
+0033,34,horizon,K=5
+0034,16,horizon,K=5
+0071,118,horizon,K=5
+0032,146,horizon,K=10 (main)
+0033,34,horizon,K=10 (main)
+0034,16,horizon,K=10 (main)
+0071,118,horizon,K=10 (main)
+0032,146,horizon,K=20
+0033,34,horizon,K=20
+0034,16,horizon,K=20
+0071,118,horizon,K=20
+0032,146,horizon,K=inf
+0033,34,horizon,K=inf
+0034,16,horizon,K=inf
+0071,118,horizon,K=inf
+0032,146,normalization,"A/(1+rho), K=10"
+0033,34,normalization,"A/(1+rho), K=10"
+0034,16,normalization,"A/(1+rho), K=10"
+0071,119,normalization,"A/(1+rho), K=10"
+0032,146,normalization,"A/(1+rho), K=inf"
+0033,34,normalization,"A/(1+rho), K=inf"
+0034,16,normalization,"A/(1+rho), K=inf"
+0071,119,normalization,"A/(1+rho), K=inf"
+0032,146,estimator,lasso EBIC (gamma=0.5)
+0033,34,estimator,lasso EBIC (gamma=0.5)
+0034,16,estimator,lasso EBIC (gamma=0.5)
+0071,118,estimator,lasso EBIC (gamma=0.5)
+0032,146,estimator,lasso BIC (gamma=0)
+0033,34,estimator,lasso BIC (gamma=0)
+0034,16,estimator,lasso BIC (gamma=0)
+0071,118,estimator,lasso BIC (gamma=0)
+0032,146,items,alternative item set
+0033,31,items,alternative item set
+0034,15,items,alternative item set
+0071,94,items,alternative item set
+0032,151,min pairs,min 25 pairs/half
+0033,38,min pairs,min 25 pairs/half
+0034,18,min pairs,min 25 pairs/half
+0071,220,min pairs,min 25 pairs/half
+0032,138,min pairs,min 35 pairs/half
+0033,19,min pairs,min 35 pairs/half
+0034,11,min pairs,min 35 pairs/half
+0071,53,min pairs,min 35 pairs/half
+0032,88,consecutive,complete days only
+0033,19,consecutive,complete days only
+0034,9,consecutive,complete days only
+0071,33,consecutive,complete days only
+0032,146,scaling,raw scores (no z-scoring)
+0033,34,scaling,raw scores (no z-scoring)
+0034,16,scaling,raw scores (no z-scoring)
+0071,118,scaling,raw scores (no z-scoring)
