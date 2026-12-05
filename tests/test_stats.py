@@ -40,8 +40,24 @@ def test_mixed_model_output_keys():
                        "n_items": 6, "y": rng.normal(0.2, 0.3, 120)})
     r = mixed_model(df, predictors=True)
     assert {"intercept", "intercept_low", "intercept_high", "log_pairs_c", "tau2_dataset"} <= set(r)
-    assert "items_c" not in r  # constant number of items is not estimable
+    assert "items_c" not in r  # number of items is never a between-dataset predictor
     assert r["intercept_df"] == 3
+
+
+def test_log_pairs_slope_is_within_dataset():
+    rng = np.random.default_rng(3)
+    centers = np.array([40, 60, 80, 100])
+    df = pd.DataFrame({"dataset": np.repeat(list("abcd"), 50), "n_items": 6,
+                       "n_pairs": (np.repeat(centers, 50) * rng.uniform(0.7, 1.3, 200)).round()})
+    log_n = np.log(df["n_pairs"])
+    within = log_n - log_n.groupby(df["dataset"]).transform("mean")
+    # within-dataset slope 0.5; dataset means run the other way (-2 per unit log n)
+    df["y"] = 0.5 * within - 2 * log_n.groupby(df["dataset"]).transform("mean") + rng.normal(0, 0.05, 200)
+    r = mixed_model(df, predictors=True)
+    assert abs(r["log_pairs_c"] - 0.5) < 0.05
+    # no within-dataset variation -> the predictor is dropped, not a singular fit
+    r2 = mixed_model(df.assign(n_pairs=np.repeat(centers, 50)), predictors=True)
+    assert "log_pairs_c" not in r2
 
 
 def test_bootstrap_median_reproducible_and_covering():

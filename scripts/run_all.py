@@ -1,4 +1,4 @@
-"""Run the complete pipeline in order (about 6 minutes on a laptop, plus the first download).
+"""Run the complete pipeline in order (about 4 minutes on a laptop, plus the first download).
 
     python scripts/run_all.py
 """

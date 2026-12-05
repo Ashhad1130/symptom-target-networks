@@ -29,8 +29,8 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate      macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 pip install -e .
-pytest                       # 30 unit tests, synthetic data only (no download)
-python scripts/run_all.py    # full pipeline, ~6 min; downloads the data on first run
+pytest                       # 33 unit tests, synthetic data only (no download)
+python scripts/run_all.py    # full pipeline, ~4 min; downloads the data on first run
 ```
 
 Python ≥ 3.10. `requirements-lock.txt` pins the exact versions that produced `results/`.
@@ -40,9 +40,9 @@ Python ≥ 3.10. `requirements-lock.txt` pins the exact versions that produced `
 | Step | Script | Output | Runtime |
 |------|--------|--------|---------|
 | 1 | `scripts/01_main_analysis.py` | `results/tables/{dataset_description,exclusion_flow}.csv`, `results/tables/main/*.csv` | ~10 s (+ download) |
-| 2 | `scripts/02_robustness.py` | `results/tables/robustness/*.csv` | ~3 min |
-| 3 | `scripts/03_reliability_ceiling.py` | `results/tables/simulation/*.csv` | ~2 min |
-| 4 | `scripts/04_figures.py` | `results/figures/fig*.{png,pdf}` (reads only the CSVs) | ~15 s |
+| 2 | `scripts/02_robustness.py` | `results/tables/robustness/*.csv` | ~2.5 min |
+| 3 | `scripts/03_reliability_ceiling.py` | `results/tables/simulation/*.csv` | ~40 s |
+| 4 | `scripts/04_figures.py` | `results/figures/fig*.{png,pdf}` (reads only the CSVs) | ~10 s |
 
 `scripts/run_all.py` runs all four in order. Every analysis choice is set in
 `src/stn/config.py` (`AnalysisSpec`, `DatasetSpec`). Robustness variants are created with

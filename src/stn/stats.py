@@ -175,17 +175,22 @@ class RandomInterceptREML:
 
 
 def mixed_model(df: pd.DataFrame, predictors: bool = True, outcome: str = "y") -> dict:
-    """Pooled estimate: random intercept for dataset, optional person-level predictors.
+    """Pooled estimate: random intercept for dataset, optional person-level predictor.
 
-    Predictors: centered log(number of lag-1 pairs) and number of items (centered at 6;
-    only if it varies). The intercept is the pooled value at the average series length.
+    Predictor: log(number of lag-1 pairs), centered *within dataset*. Its slope is then a
+    purely within-dataset effect of series length (not confounded with the datasets'
+    other differences), for which person-level df are appropriate; the intercept stays
+    the pooled value. The number of items is not a predictor here: it varies only between
+    datasets (4 values cannot support a slope); its effect is estimated within person in
+    ``robustness.item_count_effect``.
     """
     d = df[np.isfinite(df[outcome])]
     exog = pd.DataFrame({"intercept": 1.0}, index=d.index)
     if predictors:
-        exog["log_pairs_c"] = np.log(d["n_pairs"]) - np.log(d["n_pairs"]).mean()
-        if d["n_items"].nunique() > 1:
-            exog["items_c"] = d["n_items"] - 6
+        log_n = np.log(d["n_pairs"].astype(float))
+        centered = log_n - log_n.groupby(d["dataset"]).transform("mean")
+        if centered.abs().max() > 1e-12:  # not estimable without within-dataset variation
+            exog["log_pairs_c"] = centered
     fit = RandomInterceptREML(d[outcome].to_numpy(float), exog.to_numpy(float), d["dataset"].to_numpy()).fit()
     res: dict = dict(terms=" + ".join(exog.columns), n=len(d), n_datasets=d["dataset"].nunique(),
                      tau2_dataset=fit["tau2"], sigma2_residual=fit["sigma2"])
@@ -199,7 +204,9 @@ def mixed_model(df: pd.DataFrame, predictors: bool = True, outcome: str = "y") -
 
 def pooled_models(pl: pd.DataFrame) -> pd.DataFrame:
     """Per metric: intercept-only and with-predictors models of the excess over chance,
-    plus the Greiner/Fisher-z sensitivity model for Kendall taus (back-transformed)."""
+    plus the Greiner/Fisher-z sensitivity model for Kendall taus. In that model only the
+    estimate and CI are back-transformed to tau; the p-value tests tau = 0 (same as z = 0);
+    se and variance components, which only exist on the z scale, are left empty."""
     rows = []
     for (metric, a, b), g in pl.groupby(["metric", "a", "b"], sort=True):
         g = g.assign(y=g["value"] - g["chance"])
@@ -210,5 +217,6 @@ def pooled_models(pl: pd.DataFrame) -> pd.DataFrame:
             r = mixed_model(g.assign(y=tau_to_z(g["value"])), predictors=False)
             for k in ("intercept", "intercept_low", "intercept_high"):
                 r[k] = float(z_to_tau(r[k]))
+            r.update(intercept_se=np.nan, tau2_dataset=np.nan, sigma2_residual=np.nan)
             rows.append(dict(metric=metric, a=a, b=b, model="Greiner-Fisher z (back-transformed)", **r))
     return pd.DataFrame(rows)

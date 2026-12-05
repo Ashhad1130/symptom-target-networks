@@ -20,7 +20,7 @@ column) on item *i* (outcome, row). `Ã` = matrix used for AC/CIR (= `A`, or
 | 1.1 | Datasets **0033** (MDD/GAD), **0034** (PTSD), **0032** (community adults), **0071** (CoCo adults) from openESM | other openESM sets | Two clinical and two community samples. All have ≥ 5 negative/positive affect or symptom items, ≥ 4 prompts/day, ≥ 3 weeks. Versions are pinned in `config.py` (`version`, `METADATA_VERSION = "2.0.1"`) | — |
 | 1.2 | 5–6 items per dataset (`DatasetSpec.items`) | all items | The assignment asks for few items. With p items the VAR has p² + p parameters per half, so with ~35 pairs per half more items are not estimable | alternative item set (`alt_items`); leave-one-item-out (§6.3) |
 | 1.3 | Positive affect items reverse-coded as `lo + hi − x` (suffix `_r`) | keep raw | All items point in the "worse" direction, so a positive EI/CIR means "increases overall symptom level" for every item | — |
-| 1.4 | 0071: *angry* left out of the main set | keep | 52.4 % of all 0071 answers are at the scale minimum. Under rule 2.3 (near-constant item) this excludes many persons | alternative item set adds *angry* |
+| 1.4 | 0071: *angry* left out of the main set | keep | 52.4 % of the 94,356 non-missing *angry* ratings are at the scale minimum (1). With *angry* included, 70 of the 185 persons with enough pairs (37.8 %) are excluded as near-constant (rule 2.5) | alternative item set adds *angry* |
 
 ## 2. Preprocessing (`data.py`)
 
@@ -55,7 +55,9 @@ Final sample: 314 persons (0032: 146, 0033: 34, 0034: 16, 0071: 118). Descriptio
 
 ## 5. Comparison metrics (`analysis.py`)
 
-Rank 1 = largest value = candidate target. Values within 1e-10 count as ties.
+Rank 1 = largest value = candidate target. Two values count as tied if they differ by at most
+1e-10 × max(1, largest absolute value of that measure). The same rule is used for τ_b, the top set
+and the ranks.
 
 | Metric | Definition | Chance level | Used for |
 |--------|------------|--------------|----------|
@@ -77,14 +79,14 @@ Rank 1 = largest value = candidate target. Values within 1e-10 count as ties.
 | # | Decision | Alternatives | Reason / evidence |
 |---|----------|--------------|-------------------|
 | 6.1 | Unit of analysis = **person**. Halves/directions are averaged first | person-half as unit | They are not independent within a person |
-| 6.2 | Per dataset: **median** (τ) or **mean** (proportions, normalized ranks), with a 95 % percentile bootstrap CI (persons resampled, 5000 resamples, seed 20270124) | t-interval | τ distributions are skewed and bounded. Top-match takes only the values 0 / ½ / 1, so its median is uninformative |
+| 6.2 | Per dataset: **median** (τ) or **mean** (proportions, normalized ranks), with a 95 % percentile bootstrap CI (persons resampled, 5000 resamples, seed 20270124; same for the robustness and simulation tables) | t-interval | τ distributions are skewed and bounded. Top-match takes only the values 0 / ½ / 1, so its median is uninformative |
 | 6.3 | Pooled: **random-intercept model** (dataset intercept; persons are the residual level), REML; outcome = metric − chance | fixed effect for dataset; meta-analysis of dataset estimates | Persons are nested in datasets. The intercept is the pooled excess over chance |
 | 6.4 | Own REML implementation (`RandomInterceptREML`) | statsmodels MixedLM | With only 4 groups MixedLM gave singular matrices, NaN or ±1e6 CIs. The implementation profiles λ = τ²/σ², always compares with the boundary λ = 0, and matches MixedLM where MixedLM converges (tests also check the closed-form balanced ANOVA) |
 | 6.5 | **df = G − 1 = 3** for the pooled intercept (t-based CI); df = n − p − (G − 1) for person-level slopes | z / residual df | A between-dataset quantity with 4 datasets: a REML estimate of τ² = 0 does not show that τ² = 0. Conservative "containment" df |
-| 6.6 | τ analysed on its own scale | Fisher z | τ = P(concordant) − P(discordant), so its mean is interpretable. Fisher z assumes bivariate normal r. Sensitivity check: Greiner `r = sin(πτ/2)` → Fisher z → back-transformed (`pooled_models.csv`, model "Greiner-Fisher z") |
-| 6.7 | Predictors: centered log(number of pairs) | raw count | Series length differs between persons (`dataset_description.csv`). Log: each extra pair adds less precision |
-| 6.8 | Effect of the **number of items** estimated *within person*: the 6-item network vs the mean of its 5-item leave-one-out subsets (0071 uses its 6-item alternative set) | `n_items` as a between-person predictor | `n_items` only varies between datasets, so a between-person predictor is confounded with dataset |
-| 6.9 | **Reliability ceiling** simulation: per person, 100 pairs of halves simulated from that person's full-series VAR (same half lengths, Gaussian residuals with the estimated covariance), re-estimated and re-ranked | none | Shows the reliability that estimation noise alone allows if the network did not change. Ceiling medians τ ≈ 0.12–0.23 (`ceiling_by_dataset.csv`). Also reports `recovery` (τ between estimated and true ranking) |
+| 6.6 | τ analysed on its own scale | Fisher z | τ = P(concordant) − P(discordant), so its mean is interpretable. Fisher z assumes bivariate normal r. Sensitivity check: Greiner `r = sin(πτ/2)` → Fisher z → back-transformed (`pooled_models.csv`, model "Greiner-Fisher z": estimate and CI on the τ scale; se and variance components left empty because they exist only on the z scale) |
+| 6.7 | Predictor in the "with predictors" model: log(number of pairs), **centered within dataset** | overall centering; raw count | Within-dataset centering makes the slope a purely within-dataset effect, so it is not confounded with everything else that differs between datasets (0032 has about twice as many pairs per half), and person-level df are justified. Log: each extra pair adds less precision. The number of items is *not* a predictor here (see 6.8) |
+| 6.8 | Effect of the **number of items** estimated *within person*: the 6-item network vs the mean of its six 5-item leave-one-out subsets (0071 uses its 6-item alternative set). Only persons included in all six subsets enter | `n_items` as a predictor in the pooled model | `n_items` only varies between datasets (4 data points), so as a predictor it is confounded with dataset and cannot support a slope |
+| 6.9 | **Reliability ceiling** simulation: per person, 100 pairs of halves simulated from that person's full-series VAR (same half lengths, Gaussian residuals with the estimated covariance), each half z-scored like the real halves, re-estimated and re-ranked | none | Shows the reliability that estimation noise alone allows if the network did not change. Ceiling medians τ ≈ 0.12–0.23 (`ceiling_by_dataset.csv`). Also reports `recovery` (τ between estimated and true ranking) |
 | 6.10 | No multiplicity correction; CIs are reported, not decisions | Bonferroni | Descriptive comparison over a fixed, pre-listed set of metrics |
 
 ## 7. Robustness (`scripts/02_robustness.py`)

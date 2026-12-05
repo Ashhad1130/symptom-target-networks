@@ -67,8 +67,9 @@ def setup_style() -> None:
 
 def save(fig: plt.Figure, name: str, outdir: Path = FIGURES_DIR) -> None:
     outdir.mkdir(parents=True, exist_ok=True)
-    for ext in ("png", "pdf"):
-        fig.savefig(outdir / f"{name}.{ext}", dpi=300, bbox_inches="tight")
+    # no creation date in the metadata, so unchanged figures give byte-identical files
+    fig.savefig(outdir / f"{name}.png", dpi=300, bbox_inches="tight", metadata={"Software": None})
+    fig.savefig(outdir / f"{name}.pdf", dpi=300, bbox_inches="tight", metadata={"CreationDate": None})
     plt.close(fig)
 
 
@@ -194,8 +195,9 @@ def fig_data_overview(persons: pd.DataFrame, min_pairs: int) -> plt.Figure:
     for ax in axes:
         ax.grid(axis="y", visible=False)
         ax.set_ylim(-0.6, len(order) - 0.2)
-    _note(fig, "Dots: person-halves of every person who passed the data checks (incl. the one excluded for ρ ≥ 1); "
-          "black bar: median.", y=-0.04)
+    n_rho = int((reason == "non-stationary estimate (rho >= 1)").sum())
+    rho_txt = {0: "", 1: " (incl. the one excluded for ρ ≥ 1)"}.get(n_rho, f" (incl. the {n_rho} excluded for ρ ≥ 1)")
+    _note(fig, f"Dots: person-halves of every person who passed the data checks{rho_txt}; black bar: median.", y=-0.04)
     return fig
 
 
@@ -489,7 +491,7 @@ def fig_predictors(pooled: pd.DataFrame, items_pooled: pd.DataFrame) -> plt.Figu
     axes[0].set_xlabel("Change in τ_b per unit log(number of pairs)")
     axes[1].set_title("B  Number of items (within person)", loc="left")
     axes[1].set_xlabel("6 items minus mean of 5-item subsets\n(τ_b, excess over chance)")
-    _note(fig, "A: slope of centered log(lag-1 pairs) in the pooled random-intercept model (95% CI, person-level df). "
+    _note(fig, "A: slope of log(lag-1 pairs), centered within dataset, in the pooled random-intercept model (95% CI). "
           "B: paired within-person difference (leave-one-item-out), pooled random-intercept model (95% CI, 3 df).",
           y=-0.1)
     return fig

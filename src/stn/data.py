@@ -32,7 +32,7 @@ def load_raw(spec: DatasetSpec, cache: bool = True) -> pd.DataFrame:
 
     A parquet copy is kept in ``data/processed`` so later runs work offline.
     """
-    path = PROCESSED_DIR / f"raw_{spec.id}_v{spec.version}.parquet"
+    path = PROCESSED_DIR / f"raw_{spec.id}_v{spec.version}_meta{METADATA_VERSION}.parquet"
     if cache and path.exists():
         return pd.read_parquet(path)
     import openesm  # imported lazily: only needed for the first download
@@ -57,9 +57,11 @@ def tidy(raw: pd.DataFrame, spec: DatasetSpec) -> pd.DataFrame:
 
     Returns one row per recorded prompt with columns
     ``person, day, order, complete, <items>`` (+ ``time`` / ``counter`` if available).
-    Rows whose selected items are all missing are kept for the "timestamp" rule
-    (they are recorded but missed prompts and break consecutiveness) and dropped
-    otherwise (in 0071 they are the evening survey, which has no affect items).
+    Rows whose selected items are all missing are kept for the "timestamp" and
+    "counter" rules (they are recorded but missed prompts and break consecutiveness)
+    and dropped for "row_order" (in 0071 they are the evening survey, which has no
+    affect items). Rows without a counter value cannot be placed in time and are
+    dropped under the "counter" rule.
     """
     lo, hi = spec.scale
     out = pd.DataFrame({ID: spec.id + "_" + raw["id"].astype(str), DAY: raw["day"].astype(int)})
@@ -72,7 +74,10 @@ def tidy(raw: pd.DataFrame, spec: DatasetSpec) -> pd.DataFrame:
         out["time"] = pd.to_datetime(raw[spec.time_col], utc=True)
         out = out.sort_values([ID, "time"], kind="mergesort")
     elif spec.consecutive == "counter":
-        out["counter"] = raw[spec.counter_col].astype(int)
+        counter = pd.to_numeric(raw[spec.counter_col], errors="coerce")
+        if counter.isna().any():
+            log.warning("%s: %d rows without a counter value dropped", spec.id, int(counter.isna().sum()))
+        out = out[counter.notna()].assign(counter=counter[counter.notna()].astype(int))
         out = out.sort_values([ID, "counter"], kind="mergesort")
     else:  # row_order: the file is ordered in time within person and day
         out["_row"] = np.arange(len(out))

@@ -3,7 +3,9 @@
 For each included person, a VAR(1) is fitted to all lag-1 pairs (both halves), giving
 A_full and the residual covariance S. Two independent halves with the person's numbers
 of pairs are simulated from this *stable, identical* network, re-estimated with the
-main estimator, and compared with the same metrics as in the empirical analysis:
+main estimator, and compared with the same metrics as in the empirical analysis.
+Like the real halves, each simulated half is z-scored with its own mean and SD before
+estimation (if the analysis standardizes), so the ceiling includes that noise too:
 
 - split-half reliability (tau between the simulated halves) -> what reliability to
   expect if the person's network did not change at all (ceiling under stability)
@@ -27,14 +29,18 @@ from .var import fit_var
 
 
 def _simulate(A: np.ndarray, c: np.ndarray, L: np.ndarray, n_pairs: int, rng: np.random.Generator,
-              burn_in: int = 100) -> tuple[np.ndarray, np.ndarray]:
+              standardize: bool, burn_in: int = 100) -> tuple[np.ndarray, np.ndarray]:
+    """n_pairs lag-1 pairs (X = x_{t-1}, Y = x_t) from x_t = c + A x_{t-1} + L z_t."""
     p = A.shape[0]
+    noise = rng.standard_normal((burn_in + n_pairs + 1, p)) @ L.T
     x = np.zeros(p)
     out = np.empty((n_pairs + 1, p))
-    for t in range(burn_in + n_pairs + 1):
-        x = c + A @ x + L @ rng.standard_normal(p)
+    for t, e in enumerate(noise):
+        x = c + A @ x + e
         if t >= burn_in:
             out[t - burn_in] = x
+    if standardize:  # as in data.build_pairs: z-score the half's observations
+        out = (out - out.mean(axis=0)) / out.std(axis=0, ddof=1)
     return out[:-1], out[1:]
 
 
@@ -42,9 +48,10 @@ def reliability_ceiling(pairs: pd.DataFrame, persons: pd.DataFrame, items: dict[
                         spec: AnalysisSpec, n_rep: int = 100) -> pd.DataFrame:
     """Mean simulated reliability / recovery / agreement per person (tidy long format)."""
     rng = np.random.default_rng(spec.seed)
+    by_person = dict(tuple(pairs.groupby("person", sort=False)))
     rows = []
     for _, p in persons[persons["included"]].iterrows():
-        g = pairs[pairs["person"] == p["person"]]
+        g = by_person[p["person"]]
         its = items[p["dataset"]]
         X, Y = design_matrices(g, its)
         full = fit_var(X, Y, spec.estimator, spec.ebic_gamma)
@@ -58,7 +65,7 @@ def reliability_ceiling(pairs: pd.DataFrame, persons: pd.DataFrame, items: dict[
         for _ in range(n_rep):
             m = []
             for n in (n1, n2):
-                Xs, Ys = _simulate(full.A, full.c, L, n, rng)
+                Xs, Ys = _simulate(full.A, full.c, L, n, rng, spec.standardize)
                 m.append(compute_measures(fit_var(Xs, Ys, spec.estimator, spec.ebic_gamma).A, spec.K, spec.normalization))
             for k in MEASURES:
                 acc.setdefault(("reliability", k), []).append(kendall_tau(m[0][k], m[1][k]))

@@ -126,8 +126,9 @@ DATASETS: dict[str, DatasetSpec] = {
         label="0071 Adults (CoCo)",
         sample="Adults from the general population, CoCo project (Scharbert et al.)",
         sampling="4 random affect surveys/day (9am-6pm) + evening survey, 28 days",
-        # 'angry' is left out of the main set: 48% of its ratings sit at the scale minimum
-        # and it is near-constant for 20% of persons (see docs/DECISIONS.md)
+        # 'angry' is left out of the main set: 52.4% of its non-missing ratings sit at the
+        # scale minimum, and it is near-constant (> 90% identical) for 70 of the 185 persons
+        # with enough pairs (37.8%), who would be excluded (see docs/DECISIONS.md 1.4)
         items=("anxious", "sad", "happy", "excited", "relaxed"),
         reverse=("happy", "excited", "relaxed"),
         alt_items=("angry", "anxious", "sad", "happy", "excited", "relaxed"),

@@ -41,9 +41,10 @@ def _summ(res: Results, family: str, variant: str, n_boot: int, seed: int) -> tu
     return s, pd.DataFrame(pooled)
 
 
-def run_variants(raw: dict[str, pd.DataFrame], base: AnalysisSpec = MAIN, n_boot: int = 2000
+def run_variants(raw: dict[str, pd.DataFrame], base: AnalysisSpec = MAIN, n_boot: int | None = None
                  ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Returns (per-dataset summaries, pooled estimates, persons included per variant)."""
+    n_boot = base.n_boot if n_boot is None else n_boot
     summaries, pooled, counts = [], [], []
 
     def add(res: Results, family: str, variant: str) -> None:
@@ -74,13 +75,16 @@ def run_variants(raw: dict[str, pd.DataFrame], base: AnalysisSpec = MAIN, n_boot
     return pd.concat(summaries, ignore_index=True), pd.concat(pooled, ignore_index=True), pd.concat(counts, ignore_index=True)
 
 
-def item_count_effect(raw: dict[str, pd.DataFrame], base: AnalysisSpec = MAIN, n_boot: int = 2000
+def item_count_effect(raw: dict[str, pd.DataFrame], base: AnalysisSpec = MAIN, n_boot: int | None = None
                       ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Within-person effect of using 6 instead of 5 items (leave-one-item-out).
 
+    A person enters only if included with all 6 items *and* in every one of the 6
+    five-item subsets, so the 5-item value is always the mean over the same 6 subsets.
     For 0071 the six-item set is the alternative set (main set + 'angry').
     Returns (person-level paired differences, per-dataset summary, pooled estimates).
     """
+    n_boot = base.n_boot if n_boot is None else n_boot
     diffs = []
     for did in base.datasets:
         six = base.variant(f"{did} 6 items", datasets=(did,), item_set="alt" if did == "0071" else "main")
@@ -91,13 +95,18 @@ def item_count_effect(raw: dict[str, pd.DataFrame], base: AnalysisSpec = MAIN, n
         loo = []
         for it in ds6.items:
             spec5 = six.variant(f"{did} without {it}", drop_item=it)
-            loo.append(person_level(evaluate(fit_networks(spec5, raw)).metrics))
-        pl5 = pd.concat(loo).groupby(["dataset", "person", "metric", "a", "b"], as_index=False)["value"].mean()
+            loo.append(person_level(evaluate(fit_networks(spec5, raw)).metrics).assign(dropped=it))
+        loo = pd.concat(loo)
+        n_subsets = loo.groupby("person")["dropped"].nunique()
+        complete = n_subsets.index[n_subsets == len(ds6.items)]
+        loo = loo[loo["person"].isin(complete)]
+        pl5 = loo.groupby(["dataset", "person", "metric", "a", "b"], as_index=False)["value"].mean()
         m = pl6.merge(pl5, on=["dataset", "person", "metric", "a", "b"], suffixes=("_6", "_5"))
         # compare excess over chance, because chance levels differ between 5 and 6 items
         m["value"] = (m["value_6"] - m["chance"]) - (m["value_5"] - [chance_level(x, 5) for x in m["metric"]])
         diffs.append(m.assign(chance=0.0))
-        log.info("item count: %s done (%d persons)", did, m["person"].nunique())
+        log.info("item count: %s done (%d persons; %d dropped: not included in all 5-item subsets)",
+                 did, m["person"].nunique(), int((n_subsets < len(ds6.items)).sum()))
     d = pd.concat(diffs, ignore_index=True)
     summary = summarize_by_dataset(d, n_boot=n_boot, seed=base.seed)
     pooled = []
