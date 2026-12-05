@@ -104,7 +104,7 @@ def _rows(summary: pd.DataFrame, pooled: pd.DataFrame | None, metric: str, a: st
         if len(p):
             p = p.iloc[0]
             add = 0.0 if shift == "chance" else (s["chance"].mean() if len(s) else 0.0) + shift
-            rows.append(dict(label=f"Pooled (mixed model, n={int(p['n'])})", est=p["intercept"] + add,
+            rows.append(dict(label=f"Pooled mean, mixed model (n={int(p['n'])})", est=p["intercept"] + add,
                              lo=p["intercept_low"] + add, hi=p["intercept_high"] + add, pooled=True))
     return rows
 
@@ -283,9 +283,13 @@ def fig_impulse_response(networks: pd.DataFrame, pid: str, half: int, items: lis
             r2 = pd.Series(m[MEASURES[x + 1]]).rank(ascending=False, method="average").to_numpy()
             for j in range(p):
                 axes[2].plot([x, x + 1], [r[j], r2[j]], color=CATEGORICAL[j], lw=1.2, alpha=0.6, zorder=2)
+    # direct labels at the last column, so the crossing lines do not rely on colour alone
+    last = pd.Series(m[MEASURES[-1]]).rank(ascending=False, method="average").to_numpy()
+    for j in range(p):
+        axes[2].text(len(MEASURES) - 1 + 0.15, last[j], short(items[j]), va="center", ha="left", fontsize=8, color=INK2)
     axes[2].set_xticks(range(len(MEASURES)))
     axes[2].set_xticklabels(MEASURES)
-    axes[2].set_xlim(-0.3, len(MEASURES) - 0.7)
+    axes[2].set_xlim(-0.3, len(MEASURES) + 0.3)
     axes[2].set_ylim(p + 0.5, 0.5)
     axes[2].set_yticks(range(1, p + 1))
     axes[2].set_ylabel("Rank (1 = target)")
@@ -325,8 +329,9 @@ def fig_agreement(summary: pd.DataFrame, pooled: pd.DataFrame) -> plt.Figure:
         bottom[c].set_xlabel("Same top item: proportion − chance (1/n)")
         for ax in (top[c], bottom[c]):
             _x_ticks(ax)
-    _note(fig, "Per dataset: estimate with 95% percentile bootstrap CI (persons resampled; both halves averaged within "
-          "person). Pooled: random-intercept mixed model, 95% CI (t, 3 df). Dashed line: chance.", y=-0.01)
+    _note(fig, "Per dataset: Harrell-Davis median (A) or mean (B) with 95% percentile bootstrap CI (persons resampled; both "
+          "halves averaged within person).\nPooled: mean from a random-intercept mixed model, 95% CI (t, 3 df). "
+          "Dashed line: chance.", y=-0.01)
     return fig
 
 
@@ -353,8 +358,9 @@ def fig_reliability(summary: pd.DataFrame, pooled: pd.DataFrame, ceiling: pd.Dat
                Line2D([], [], color=INK2, marker="o", ms=6.5, mfc="white", mew=1.4,
                       label="simulated: two halves from the same, unchanged network (estimation noise only)")]
     fig.legend(handles=handles, loc="lower right", bbox_to_anchor=(1.0, 1.0), ncol=2)
-    _note(fig, "Per dataset: 95% percentile bootstrap CI; pooled: random-intercept mixed model (t, 3 df). Simulation: "
-          "100 replicates per person from the person's full-series VAR(1). Dashed line: chance.", y=-0.01)
+    _note(fig, "Per dataset: Harrell-Davis median (A) or mean (B) with 95% percentile bootstrap CI; pooled: mean from a "
+          "random-intercept mixed model (t, 3 df).\nSimulation: 100 replicates per person from the person's full-series "
+          "VAR(1), each half z-scored like the data. Dashed line: chance.", y=-0.01)
     return fig
 
 
@@ -393,9 +399,10 @@ def fig_forest(summary: pd.DataFrame, pooled: pd.DataFrame) -> plt.Figure:
         ax.set_title(title, loc="left", fontsize=9.5)
         ax.set_xlabel(xlab)
         _x_ticks(ax)
-    _note(fig, "Per dataset: 95% percentile bootstrap CI. Pooled: random-intercept mixed model (persons nested in "
-          "datasets), 95% CI with 3 df. Dashed line: no agreement / no difference.\nE, F: normalized rank (0 = top, "
-          "1 = bottom); > 0 = the other measure's target ranks lower in the held-out half.", y=-0.02)
+    _note(fig, "Per dataset: Harrell-Davis median (A, B) or mean (C-F) with 95% percentile bootstrap CI. Pooled: mean "
+          "from a random-intercept mixed model (persons nested in datasets), 95% CI with 3 df.\nDashed line: no agreement / "
+          "no difference. E, F: normalized rank (0 = top, 1 = bottom); > 0 = the other measure's target ranks lower in "
+          "the held-out half.", y=-0.02)
     return fig
 
 

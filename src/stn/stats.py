@@ -4,7 +4,8 @@ Unit of analysis = person. Metrics that exist twice per person (two halves, or t
 cross-validation directions) are averaged within person first, so every person
 contributes one value per metric.
 
-Per dataset:  median with a percentile bootstrap CI (persons resampled).
+Per dataset:  Harrell-Davis median (and mean) with a percentile bootstrap CI (persons
+              resampled).
 Pooled:       linear mixed model  y = X beta + u_dataset + e  (random intercept for
               dataset; persons are the residual level, i.e. persons nested in datasets),
               fitted by REML. ``y`` is the metric minus its chance level.
@@ -62,9 +63,38 @@ def add_contrasts(pl: pd.DataFrame) -> pd.DataFrame:
     return pd.concat([pl, extra], ignore_index=True)
 
 
+def summarize_by_direction(metrics: pd.DataFrame) -> pd.DataFrame:
+    """Each metric separately per half / direction (before within-person averaging).
+
+    Shows that averaging the two halves (agreement, top_match) and the two
+    cross-validation directions (h1->h2, h2->h1) does not hide a difference between them.
+    ``dataset == "all"`` pools all persons.
+    """
+    keys = ["metric", "a", "b", "direction"]
+    m = metrics[np.isfinite(metrics["value"])]
+    per = m.groupby(["dataset", *keys])["value"].agg(n="count", mean="mean", median="median", sd="std").reset_index()
+    pooled = m.groupby(keys)["value"].agg(n="count", mean="mean", median="median", sd="std").reset_index()
+    return pd.concat([per, pooled.assign(dataset="all")], ignore_index=True)
+
+
 # ---------------------------------------------------------------------------
 # Per dataset: median + bootstrap CI
 # ---------------------------------------------------------------------------
+def hd_median(x: np.ndarray, axis: int = -1) -> np.ndarray:
+    """Harrell-Davis (1982) estimator of the median.
+
+    A weighted average of all order statistics with Beta((n+1)/2, (n+1)/2) weights.
+    Kendall's tau over 5-6 items takes only 11-16 distinct values, so the sample median
+    sticks to those values and its bootstrap CI often collapses onto one of them; the
+    Harrell-Davis median varies smoothly and estimates the same population median.
+    """
+    x = np.moveaxis(np.sort(np.asarray(x, float), axis=axis), axis, -1)
+    n = x.shape[-1]
+    a = (n + 1) / 2
+    w = np.diff(st.beta.cdf(np.arange(n + 1) / n, a, a))
+    return x @ w
+
+
 def bootstrap(values: np.ndarray, stat=np.median, n_boot: int = 5000, rng: np.random.Generator | None = None,
               level: float = 0.95) -> tuple[float, float, float]:
     """Statistic (median by default) and percentile bootstrap CI, resampling persons."""
@@ -84,22 +114,23 @@ def bootstrap_median(values: np.ndarray, n_boot: int = 5000, rng: np.random.Gene
 
 
 def summarize_by_dataset(pl: pd.DataFrame, n_boot: int = 5000, seed: int = 0) -> pd.DataFrame:
-    """Median and mean per dataset, each with a 95% percentile bootstrap CI.
+    """Median (Harrell-Davis) and mean per dataset, each with a 95% percentile bootstrap CI.
 
     Medians are the primary summary for Kendall taus. For metrics that take only a few
     values per person (top-item match: 0 / 0.5 / 1; normalized ranks), the median is
     too coarse to be informative and the mean (a proportion / average rank) is used.
+    ``median_sample`` is the ordinary sample median, for reference.
     """
     rng = np.random.default_rng(seed)
     rows = []
     for key, g in pl.groupby(KEYS, sort=True):
         v = g["value"].to_numpy(float)
         ok = np.isfinite(v)
-        med, lo, hi = bootstrap(v, np.median, n_boot, rng)
+        med, lo, hi = bootstrap(v, hd_median, n_boot, rng)
         mean, mlo, mhi = bootstrap(v, np.mean, n_boot, rng)
         rows.append(dict(zip(KEYS, key, strict=True), n=int(ok.sum()), n_nan=int((~ok).sum()),
-                         median=med, ci_low=lo, ci_high=hi, mean=mean, mean_ci_low=mlo, mean_ci_high=mhi,
-                         chance=float(g["chance"].mean())))
+                         median=med, ci_low=lo, ci_high=hi, median_sample=float(np.median(v[ok])) if ok.any() else np.nan,
+                         mean=mean, mean_ci_low=mlo, mean_ci_high=mhi, chance=float(g["chance"].mean())))
     return pd.DataFrame(rows)
 
 
@@ -150,6 +181,8 @@ class RandomInterceptREML:
         r = self.y - self.X @ beta
         q = float(r @ self._hinv(r, lam))
         sigma2 = q / (self.n - self.p)
+        if q <= 1e-24 * max(1.0, float(self.y @ self.y)):  # exact fit (e.g. same value for everyone)
+            return -np.inf, beta, np.linalg.inv(XtHX), 0.0
         logdet_h = float(np.sum(np.log1p(lam * self.n_g)))
         nll = 0.5 * ((self.n - self.p) * np.log(q) + logdet_h + np.linalg.slogdet(XtHX)[1])
         return nll, beta, np.linalg.inv(XtHX), sigma2
@@ -157,7 +190,7 @@ class RandomInterceptREML:
     def fit(self) -> dict:
         best_lam = 0.0
         best = self._profile(0.0)
-        if self.G > 1:
+        if self.G > 1 and np.isfinite(best[0]):
             opt = optimize.minimize_scalar(lambda t: self._profile(np.exp(t))[0], bounds=(-15, 8), method="bounded")
             cand = self._profile(float(np.exp(opt.x)))
             if cand[0] < best[0] - 1e-9:

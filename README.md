@@ -29,7 +29,7 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate      macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 pip install -e .
-pytest                       # 33 unit tests, synthetic data only (no download)
+pytest                       # 36 tests, synthetic data only (no download)
 python scripts/run_all.py    # full pipeline, ~4 min; downloads the data on first run
 ```
 
@@ -65,18 +65,18 @@ Python ≥ 3.10. `requirements-lock.txt` pins the exact versions that produced `
 
 ### Figures (`results/figures/`)
 
-| File | Content |
-|------|---------|
-| `fig1_data_overview` | Lag-1 pairs per half and spectral radius of every person-half network, per dataset |
-| `fig2_example_networks` | Two example persons: networks in both halves and item ranks under EI/AC/CIR |
-| `fig3_impulse_response` | How CIR and AC arise from the impulse response (one example person) |
-| `fig4_agreement` | Agreement between measures within a half (τ_b and same top item) |
-| `fig5_reliability` | Split-half reliability and target stability, observed vs. simulated ceiling |
-| `fig6_cross_validation` | Held-out rank of the target chosen by each measure |
-| `fig7_forest_hypotheses` | The contrasts that address the two hypotheses, per dataset and pooled |
-| `fig8_robustness` | Pooled estimates under each robustness variant |
-| `fig9_horizon` | Dependence on the horizon K |
-| `fig10_predictors` | Effect of series length and number of items |
+| File | Content | Source (`results/tables/`) |
+|------|---------|--------|
+| `fig1_data_overview` | Lag-1 pairs per half and spectral radius of every person-half network, per dataset | `main/persons.csv` |
+| `fig2_example_networks` | Two example persons: networks in both halves and item ranks under EI/AC/CIR | `main/networks.csv`, `main/measures.csv` |
+| `fig3_impulse_response` | How CIR and AC arise from the impulse response (one example person) | `main/networks.csv` |
+| `fig4_agreement` | Agreement between measures within a half (τ_b and same top item) | `main/summary_by_dataset.csv`, `main/pooled_models.csv` |
+| `fig5_reliability` | Split-half reliability and target stability, observed vs. simulated ceiling | same + `simulation/ceiling_by_dataset.csv` |
+| `fig6_cross_validation` | Held-out rank of the target chosen by each measure | `main/summary_by_dataset.csv`, `main/pooled_models.csv` |
+| `fig7_forest_hypotheses` | The contrasts that address the two hypotheses, per dataset and pooled | `main/summary_by_dataset.csv`, `main/pooled_models.csv` |
+| `fig8_robustness` | Pooled estimates under each robustness variant | `robustness/variants_pooled.csv` |
+| `fig9_horizon` | Dependence on the horizon K | `robustness/variants_pooled.csv` |
+| `fig10_predictors` | Effect of series length and number of items | `main/pooled_models.csv`, `robustness/item_count_pooled.csv` |
 
 ### Committed vs. regenerated results
 
@@ -96,8 +96,8 @@ Short version:
 - OLS VAR(1) per person and half. Lasso + EBIC as robustness (too sparse for ranking:
   29 % of person-halves have no cross-lagged edge).
 - K = 10 for AC/CIR, with K ∈ {2, 3, 5, 20, ∞} and A/(1+ρ) normalization as robustness.
-- Person = unit of analysis. Per-dataset bootstrap CIs; pooled random-intercept model with
-  conservative 3 df for the intercept.
+- Person = unit of analysis. Per-dataset Harrell–Davis medians (τ) or means with bootstrap
+  CIs; pooled random-intercept model with conservative 3 df for the intercept.
 
 ## Data
 
@@ -114,7 +114,9 @@ Data are downloaded with the [`openesm`](https://pypi.org/project/openesm/) pack
 ## Development
 
 - `pytest`: measure identities (e.g. `CIR_j(K=1) = EI_j + A_jj`, closed forms vs. matrix
-  powers), estimator recovery, tie handling, pairing rules, REML vs. closed-form ANOVA.
+  powers), estimator recovery, tie handling (τ_b and ranks vs. scipy), pairing rules, REML vs.
+  closed-form ANOVA, and an end-to-end run of the whole pipeline on synthetic data with a known
+  network. Numerical warnings fail the tests.
 - `ruff check src tests scripts`: linting (config in `pyproject.toml`).
 - CI (`.github/workflows/ci.yml`) runs both on Python 3.10 and 3.12 for every push and PR.
 

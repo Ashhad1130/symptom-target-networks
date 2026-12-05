@@ -27,7 +27,7 @@ column) on item *i* (outcome, row). `Ã` = matrix used for AC/CIR (= `A`, or
 | # | Decision | Alternatives | Reason / evidence | Robustness |
 |---|----------|--------------|-------------------|------------|
 | 2.1 | **Lag-1 pairs only within a day**: never across nights | include overnight | A VAR(1) assumes equal spacing. In 0033/0034 the median overnight gap is 12.2 h vs 4.0 h during the day | — |
-| 2.2 | Consecutiveness rule per dataset (metadata field `raw_time_stamp`) | one rule for all | **0033/0034** (timestamps): the previous *recorded* prompt on the same day, gap ≤ 6 h. Median gap 4.00 h, 99th percentile 4.85 h, only 0.6–0.7 % of gaps > 6 h. A missed prompt (14.7 % / 14.4 % of recorded prompts empty) breaks the pair. **0032** (no timestamps, beep counter): counter difference = 1 on the same day; 90.0 % of within-day steps are exactly 1. **0071** (no timestamps, no counter): adjacent rows within the day | 0071 etc.: complete days only (only 59.3 % of 0071 person-days have all 4 affect prompts) |
+| 2.2 | Consecutiveness rule per dataset (metadata field `raw_time_stamp`) | one rule for all | **0033/0034** (timestamps): the previous *recorded* prompt on the same day, gap ≤ 6 h. Median gap 4.00 h, 99th percentile 4.85 h, only 0.6–0.7 % of gaps > 6 h. A missed prompt (14.7 % / 14.4 % of recorded prompts empty) breaks the pair. **0032** (no timestamps, beep counter): counter difference = 1 on the same day. The counter numbers *scheduled* prompts: it spans a median of 9 values per person-day (= prompts per day) against a median of 8 recorded rows, so gaps reveal missed prompts (90.0 % of within-day steps are exactly 1). Contrary to the assignment's general caveat, consecutiveness is therefore observable in 0032. **0071** (no timestamps, no counter; the `beep` column is empty in all 127,890 rows and `date` is only the calendar day): adjacent rows within the day. Missed prompts are invisible here | 0071 etc.: complete days only (only 59.3 % of 0071 person-days have all 4 affect prompts) |
 | 2.3 | Split each series into **two halves at a day boundary**, the one that best balances the number of pairs | split at the observation midpoint | A day split never cuts a within-day pair, and balanced halves give equally precise networks | — |
 | 2.4 | z-score each item **within person and half** | raw scale | AC depends on the scale of `A`. z-scoring makes the entries of `A` comparable across items and persons. Within half: no information leaks between halves | raw scores |
 | 2.5 | Exclusions, in order: (1) < 30 pairs in either half; (2) near-constant item (> 90 % identical answers or SD = 0) in either half; (3) non-stationary estimate (ρ(A) ≥ 1) | other thresholds | (1) ≥ 30 pairs for 7 parameters per equation (6 lags + intercept). (2) OLS is singular or unstable. (3) AC/CIR with K = ∞ diverge. Flow per dataset: `results/tables/exclusion_flow.csv`. Step 3 removes one person (0071_3030, ρ = 1.09 in half 2). Of the 2783 persons in the 0071 file, 2598 have < 30 pairs in a half | min 25 / 35 pairs per half |
@@ -72,14 +72,15 @@ and the ranks.
 - τ_b rather than Spearman: with 5–6 items there are many ties (especially with lasso), and τ_b
   corrects for them. τ is undefined (NaN) if a ranking is constant. Those persons drop out of
   that metric (`n_nan` in the summary tables).
-- Both directions (h1 → h2 and h2 → h1) are computed and averaged within person.
+- Both directions (h1 → h2 and h2 → h1) are computed and averaged within person. Each half / direction
+  separately: `results/tables/main/summary_by_direction.csv`.
 
 ## 6. Inference (`stats.py`, `robustness.py`, `simulation.py`)
 
 | # | Decision | Alternatives | Reason / evidence |
 |---|----------|--------------|-------------------|
 | 6.1 | Unit of analysis = **person**. Halves/directions are averaged first | person-half as unit | They are not independent within a person |
-| 6.2 | Per dataset: **median** (τ) or **mean** (proportions, normalized ranks), with a 95 % percentile bootstrap CI (persons resampled, 5000 resamples, seed 20270124; same for the robustness and simulation tables) | t-interval | τ distributions are skewed and bounded. Top-match takes only the values 0 / ½ / 1, so its median is uninformative |
+| 6.2 | Per dataset: **median** (τ; Harrell–Davis estimator) or **mean** (proportions, normalized ranks), with a 95 % percentile bootstrap CI (persons resampled, 5000 resamples, seed 20270124; same for the robustness and simulation tables). The sample median is kept as `median_sample` | sample median; t-interval | τ distributions are skewed and bounded. τ over 5–6 items takes only 11–16 distinct values, so the sample median sticks to them: with it, 2 of the 24 per-dataset agreement/reliability CIs had zero width (e.g. 0071 CIR reliability [0.00, 0.00]) and 8 more had the estimate on a CI edge. The Harrell–Davis median (Harrell & Davis, 1982), a Beta-weighted average of all order statistics, estimates the same population median but varies smoothly. Top-match takes only the values 0 / ½ / 1, so its median is uninformative and the mean is used. In forest plots the pooled row is labelled "pooled mean" because the mixed model estimates a mean |
 | 6.3 | Pooled: **random-intercept model** (dataset intercept; persons are the residual level), REML; outcome = metric − chance | fixed effect for dataset; meta-analysis of dataset estimates | Persons are nested in datasets. The intercept is the pooled excess over chance |
 | 6.4 | Own REML implementation (`RandomInterceptREML`) | statsmodels MixedLM | With only 4 groups MixedLM gave singular matrices, NaN or ±1e6 CIs. The implementation profiles λ = τ²/σ², always compares with the boundary λ = 0, and matches MixedLM where MixedLM converges (tests also check the closed-form balanced ANOVA) |
 | 6.5 | **df = G − 1 = 3** for the pooled intercept (t-based CI); df = n − p − (G − 1) for person-level slopes | z / residual df | A between-dataset quantity with 4 datasets: a REML estimate of τ² = 0 does not show that τ² = 0. Conservative "containment" df |
@@ -103,11 +104,13 @@ per variant is in `variants_n_included.csv`.
 - Fixed seed (`AnalysisSpec.seed = 20270124`) for bootstrap and simulation.
 - `requirements-lock.txt` = the exact environment that produced `results/`.
 - `pytest` checks the measure identities, the estimators (recovery from simulated VARs),
-  tie handling, the pairing rules and the REML model.
+  tie handling, the pairing rules, the REML model and the whole pipeline end to end on a
+  synthetic dataset with a known network.
 
 ## References for the methods used in the code
 
 - Robinaugh, Millner & McNally (2016). Identifying highly influential nodes in the complicated grief network. *J. Abnorm. Psychol.*, 125(6). doi:10.1037/abn0000181
 - Henry, Robinaugh & Fried (2022). On the control of psychological networks. *Psychometrika*, 87(1). doi:10.1007/s11336-021-09796-9
+- Harrell & Davis (1982). A new distribution-free quantile estimator. *Biometrika*, 69(3). doi:10.1093/biomet/69.3.635
 - Chen & Chen (2008). Extended Bayesian information criteria for model selection with large model spaces. *Biometrika*, 95(3). doi:10.1093/biomet/asn034
 - Greiner (1909) relation `r = sin(πτ/2)` for bivariate normal data.

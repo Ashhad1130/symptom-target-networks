@@ -1,7 +1,8 @@
 import numpy as np
 import pandas as pd
+import pytest
 
-from stn.stats import RandomInterceptREML, bootstrap_median, mixed_model, tau_to_z, z_to_tau
+from stn.stats import RandomInterceptREML, bootstrap, bootstrap_median, hd_median, mixed_model, tau_to_z, z_to_tau
 
 
 def test_reml_balanced_one_way_anova_closed_form():
@@ -70,3 +71,25 @@ def test_bootstrap_median_reproducible_and_covering():
 def test_greiner_round_trip():
     t = np.linspace(-0.9, 0.9, 7)
     np.testing.assert_allclose(z_to_tau(tau_to_z(t)), t, atol=1e-10)
+
+
+def test_hd_median_is_smooth_on_lattice_data():
+    rng = np.random.default_rng(4)
+    assert hd_median(np.array([1.0, 2.0, 3.0])) == 2.0  # symmetric -> centre
+    big = rng.normal(size=20000)
+    assert abs(hd_median(big) - np.median(big)) < 0.02
+    # tau-like lattice data: the sample-median CI collapses, the Harrell-Davis CI does not
+    x = rng.choice([-0.2, 0.0, 0.0, 0.0, 0.2], size=120)
+    _, lo_s, hi_s = bootstrap(x, np.median, 2000, np.random.default_rng(0))
+    _, lo_h, hi_h = bootstrap(x, hd_median, 2000, np.random.default_rng(0))
+    assert hi_s - lo_s == 0 and hi_h - lo_h > 0
+    np.testing.assert_allclose(hd_median(np.vstack([x, x]), axis=1), [hd_median(x)] * 2)
+
+
+def test_reml_constant_outcome_does_not_fail():
+    import warnings
+    y, X, g = np.full(40, 0.3), np.ones((40, 1)), np.repeat(list("abcd"), 10)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        fit = RandomInterceptREML(y, X, g).fit()
+    assert fit["beta"][0] == pytest.approx(0.3) and fit["se"][0] == 0 and fit["tau2"] == 0

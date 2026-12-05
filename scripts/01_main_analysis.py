@@ -3,7 +3,8 @@ reliability, cross-validation -> per-dataset summaries and pooled mixed models.
 
 Outputs (results/tables/):
     dataset_description.csv, exclusion_flow.csv
-    main/{persons, networks, measures, metrics, person_level, summary_by_dataset, pooled_models}.csv
+    main/{persons, networks, measures, metrics, person_level, summary_by_dataset,
+          summary_by_direction, pooled_models}.csv
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ import logging
 
 from stn.config import MAIN, TABLES_DIR
 from stn.pipeline import load_all_raw, run
-from stn.stats import add_contrasts, person_level, pooled_models, summarize_by_dataset
+from stn.stats import add_contrasts, person_level, pooled_models, summarize_by_dataset, summarize_by_direction
 from stn.tables import dataset_description, exclusion_flow
 
 
@@ -31,7 +32,7 @@ def main() -> None:
     pooled = pooled_models(pl)
     for name, df in dict(persons=res.persons, networks=res.networks, measures=res.measures,
                          metrics=res.metrics, person_level=pl, summary_by_dataset=summary,
-                         pooled_models=pooled).items():
+                         summary_by_direction=summarize_by_direction(res.metrics), pooled_models=pooled).items():
         df.to_csv(out / f"{name}.csv", index=False)
     logging.info("wrote tables to %s", out)
 
