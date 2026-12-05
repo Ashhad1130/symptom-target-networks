@@ -1,0 +1,9 @@
+dataset,item_set,items
+0033,main,"down, anhedonia, hopeless, worried, restless, irritable"
+0033,alt,"guilty, fatigue, difficulty_concentrating, afraid, muscle_tension, rumination"
+0034,main,"intrusions, upset, avoidance, neg_thoughts_self, distant, hypervigilant"
+0034,alt,"physical_reactions, avoid_places, anhedonia, guilty, startled, difficulty_concentrating"
+0032,main,"sad, stressed, angry, happy_r, relaxed_r, confident_r"
+0032,alt,"sad, stressed, angry, happy_r, relaxed_r, confident_r"
+0071,main,"anxious, sad, happy_r, excited_r, relaxed_r"
+0071,alt,"angry, anxious, sad, happy_r, excited_r, relaxed_r"
