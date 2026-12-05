@@ -1,0 +1,9 @@
+openesm>=0.2
+numpy
+pandas
+scipy
+statsmodels
+scikit-learn
+matplotlib
+networkx
+pytest
